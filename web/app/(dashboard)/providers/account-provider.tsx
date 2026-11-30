@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Account, TradeResult } from "@/lib/account";
-import { buyShares, getAccount, sellShares } from "@/lib/api";
+import { getAccount, placeTrade } from "@/lib/api";
 
 type AccountContextValue = {
   account: Account | null; // null until the saved account has loaded
@@ -10,7 +10,6 @@ type AccountContextValue = {
     side: "buy" | "sell",
     symbol: string,
     quantity: number,
-    priceCents: number,
   ) => Promise<TradeResult>;
 };
 
@@ -27,12 +26,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     side: "buy" | "sell",
     symbol: string,
     quantity: number,
-    priceCents: number,
   ): Promise<TradeResult> {
-    const result =
-      side === "buy"
-        ? await buyShares(symbol, quantity, priceCents)
-        : await sellShares(symbol, quantity, priceCents);
+    const result = await placeTrade(side, symbol, quantity);
     if (result.ok) setAccount(result.account);
     return result;
   }
