@@ -56,12 +56,15 @@ export default function TradePanel({ symbol, onClose }: Props) {
   const owned = account?.holdings[symbol] ?? 0;
 
   const submit = async (side: "buy" | "sell") => {
-    const result = await trade(side, symbol, quantity, priceCents);
+    const result = await trade(side, symbol, quantity);
     if (result.ok) {
       const verb = side === "buy" ? "Bought" : "Sold";
+      // The server decides the price, so show the one it actually used.
+      const executedCents =
+        result.account.trades.at(-1)?.priceCents ?? priceCents;
       setFeedback({
         ok: true,
-        text: `${verb} ${quantity} ${symbol} at ${formatUsd(priceCents)}.`,
+        text: `${verb} ${quantity} ${symbol} at ${formatUsd(executedCents)}.`,
       });
     } else {
       setFeedback({ ok: false, text: result.error });
