@@ -1,6 +1,6 @@
 "use client";
 
-import { type PointerEvent, useRef, useState } from "react";
+import { type PointerEvent, useActionState, useRef, useState } from "react";
 import { useAccount } from "@/app/(dashboard)/providers/account-provider";
 import { usePrices } from "@/app/(dashboard)/providers/prices-provider";
 import { formatUsd } from "@/lib/format";
@@ -8,7 +8,7 @@ import { formatUsd } from "@/lib/format";
 const CLOSE_MS = 200;
 const DISMISS_DISTANCE = 100; // px dragged down before it counts as a dismiss
 
-type Feedback = { ok: boolean; text: string };
+type Message = { ok: boolean; text: string; symbol: string };
 
 type Props = {
   symbol: string | null;
@@ -19,7 +19,6 @@ export default function TradePanel({ symbol, onClose }: Props) {
   const latest = usePrices();
   const { account, trade } = useAccount();
   const [shares, setShares] = useState("1");
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -31,13 +30,34 @@ export default function TradePanel({ symbol, onClose }: Props) {
   if (symbol !== shownSymbol) {
     setShownSymbol(symbol);
     setShares("1");
-    setFeedback(null);
     setDragY(0);
     setDragging(false);
     setClosing(false);
   }
 
   const priceCents = symbol && latest ? latest.prices[symbol] : undefined;
+
+  async function placeOrder(
+    _previous: Message | null,
+    formData: FormData,
+  ): Promise<Message | null> {
+    if (!symbol) return null;
+    const side = formData.get("side") === "sell" ? "sell" : "buy";
+    const amount = Number(formData.get("shares"));
+    const result = await trade(side, symbol, amount);
+    if (!result.ok) return { ok: false, text: result.error, symbol };
+
+    const verb = side === "buy" ? "Bought" : "Sold";
+    // The server decides the price, so show the one it actually used.
+    const executedCents = result.account.trades.at(-1)?.priceCents ?? 0;
+    return {
+      ok: true,
+      text: `${verb} ${amount} ${symbol} at ${formatUsd(executedCents)}.`,
+      symbol,
+    };
+  }
+
+  const [message, submit, pending] = useActionState(placeOrder, null);
 
   if (!symbol || priceCents === undefined) {
     return (
@@ -54,22 +74,7 @@ export default function TradePanel({ symbol, onClose }: Props) {
   const totalCents =
     Number.isInteger(quantity) && quantity > 0 ? quantity * priceCents : 0;
   const owned = account?.holdings[symbol] ?? 0;
-
-  const submit = async (side: "buy" | "sell") => {
-    const result = await trade(side, symbol, quantity);
-    if (result.ok) {
-      const verb = side === "buy" ? "Bought" : "Sold";
-      // The server decides the price, so show the one it actually used.
-      const executedCents =
-        result.account.trades.at(-1)?.priceCents ?? priceCents;
-      setFeedback({
-        ok: true,
-        text: `${verb} ${quantity} ${symbol} at ${formatUsd(executedCents)}.`,
-      });
-    } else {
-      setFeedback({ ok: false, text: result.error });
-    }
-  };
+  const visibleMessage = message?.symbol === symbol ? message : null;
 
   // Slide down first, then tell the parent to close.
   const dismiss = () => {
@@ -134,7 +139,7 @@ export default function TradePanel({ symbol, onClose }: Props) {
           </div>
         </div>
 
-        <form action={() => submit("buy")}>
+        <form action={submit}>
           <div className="mt-3 lg:mt-5">
             <label htmlFor="shares" className="text-sm font-medium">
               Shares
@@ -169,15 +174,18 @@ export default function TradePanel({ symbol, onClose }: Props) {
           <div className="mt-4 flex gap-3 lg:mt-5">
             <button
               type="submit"
-              disabled={!account}
+              name="side"
+              value="buy"
+              disabled={!account || pending}
               className="h-12 flex-1 rounded-lg bg-blue-600 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               Buy
             </button>
             <button
               type="submit"
-              formAction={() => submit("sell")}
-              disabled={owned === 0}
+              name="side"
+              value="sell"
+              disabled={owned === 0 || pending}
               className="h-12 flex-1 rounded-lg border border-gray-400 bg-white font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               Sell
@@ -188,10 +196,10 @@ export default function TradePanel({ symbol, onClose }: Props) {
         <p
           aria-live="polite"
           className={`mt-3 min-h-5 text-sm ${
-            feedback?.ok ? "text-emerald-800" : "text-red-700"
+            visibleMessage?.ok ? "text-emerald-800" : "text-red-700"
           }`}
         >
-          {feedback?.text}
+          {visibleMessage?.text}
         </p>
       </div>
     </aside>
