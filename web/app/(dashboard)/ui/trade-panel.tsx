@@ -19,6 +19,7 @@ export default function TradePanel({ symbol, onClose }: Props) {
   const latest = usePrices();
   const { account, trade } = useAccount();
   const [shares, setShares] = useState("1");
+  const [messageHidden, setMessageHidden] = useState(false);
   const [dragY, setDragY] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -42,6 +43,7 @@ export default function TradePanel({ symbol, onClose }: Props) {
     formData: FormData,
   ): Promise<Message | null> {
     if (!symbol) return null;
+    setMessageHidden(false);
     const side = formData.get("side") === "sell" ? "sell" : "buy";
     const amount = Number(formData.get("shares"));
     const result = await trade(side, symbol, amount);
@@ -74,7 +76,8 @@ export default function TradePanel({ symbol, onClose }: Props) {
   const totalCents =
     Number.isInteger(quantity) && quantity > 0 ? quantity * priceCents : 0;
   const owned = account?.holdings[symbol] ?? 0;
-  const visibleMessage = message?.symbol === symbol ? message : null;
+  const visibleMessage =
+    message?.symbol === symbol && !messageHidden ? message : null;
 
   // Slide down first, then tell the parent to close.
   const dismiss = () => {
@@ -151,7 +154,11 @@ export default function TradePanel({ symbol, onClose }: Props) {
               min={1}
               step={1}
               value={shares}
-              onChange={(event) => setShares(event.target.value)}
+              onFocus={() => setMessageHidden(true)}
+              onChange={(event) => {
+                setShares(event.target.value);
+                setMessageHidden(true);
+              }}
               className="mt-1.5 block h-11 w-full rounded-lg border border-gray-400 px-3"
             />
           </div>
@@ -177,7 +184,7 @@ export default function TradePanel({ symbol, onClose }: Props) {
               name="side"
               value="buy"
               disabled={!account || pending}
-              className="h-12 flex-1 rounded-lg bg-blue-600 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-12 flex-1 cursor-pointer rounded-lg bg-blue-600 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               Buy
             </button>
@@ -186,7 +193,7 @@ export default function TradePanel({ symbol, onClose }: Props) {
               name="side"
               value="sell"
               disabled={owned === 0 || pending}
-              className="h-12 flex-1 rounded-lg border border-gray-400 bg-white font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              className="h-12 flex-1 cursor-pointer rounded-lg border border-gray-400 bg-white font-semibold disabled:cursor-not-allowed disabled:opacity-50"
             >
               Sell
             </button>
