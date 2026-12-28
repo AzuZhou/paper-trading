@@ -1,16 +1,12 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState } from "react";
-import type { Account, TradeResult } from "@/lib/account";
-import { getAccount, placeTrade } from "@/lib/api";
+import type { Account } from "@/lib/account";
+import { getAccount } from "@/lib/api";
 
 type AccountContextValue = {
   account: Account | null; // null until the saved account has loaded
-  trade: (
-    side: "buy" | "sell",
-    symbol: string,
-    quantity: number,
-  ) => Promise<TradeResult>;
+  setAccount: (account: Account) => void;
 };
 
 const AccountContext = createContext<AccountContextValue | null>(null);
@@ -22,18 +18,8 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
     getAccount().then(setAccount);
   }, []);
 
-  async function trade(
-    side: "buy" | "sell",
-    symbol: string,
-    quantity: number,
-  ): Promise<TradeResult> {
-    const result = await placeTrade(side, symbol, quantity);
-    if (result.ok) setAccount(result.account);
-    return result;
-  }
-
   return (
-    <AccountContext.Provider value={{ account, trade }}>
+    <AccountContext.Provider value={{ account, setAccount }}>
       {children}
     </AccountContext.Provider>
   );

@@ -1,9 +1,9 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { UUID } from "@/lib/constants";
 import { sql } from "./db";
 
 const COOKIE = "user_id";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Returns the user's id from the cookie, or null.
 export async function getUserId(): Promise<string | null> {

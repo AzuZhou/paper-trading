@@ -45,6 +45,7 @@ export async function placeTrade(
   symbol: string,
   quantity: number,
   priceCents: number,
+  idempotencyKey: string,
 ): Promise<TradeResult> {
   const client = await pool.connect();
 
@@ -61,6 +62,16 @@ export async function placeTrade(
       [userId],
     );
     const account = normalizeAccount(user.rows[0].cash_cents, history.rows);
+
+    const seen = await client.query(
+      "select 1 from trades where user_id = $1 and idempotency_key = $2",
+      [userId, idempotencyKey],
+    );
+    if (seen.rows.length > 0) {
+      await client.query("rollback");
+      return { ok: true, account };
+    }
+
     const result =
       side === "buy"
         ? buy(account, symbol, quantity, priceCents)
@@ -72,9 +83,9 @@ export async function placeTrade(
     }
 
     await client.query(
-      `insert into trades (user_id, symbol, side, quantity, price_cents)
-       values ($1, $2, $3, $4, $5)`,
-      [userId, symbol, side, quantity, priceCents],
+      `insert into trades (user_id, symbol, side, quantity, price_cents, idempotency_key)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [userId, symbol, side, quantity, priceCents, idempotencyKey],
     );
     await client.query("update users set cash_cents = $1 where id = $2", [
       result.account.cashCents,

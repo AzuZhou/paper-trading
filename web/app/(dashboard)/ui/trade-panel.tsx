@@ -3,6 +3,7 @@
 import { type PointerEvent, useActionState, useRef, useState } from "react";
 import { useAccount } from "@/app/(dashboard)/providers/account-provider";
 import { usePrices } from "@/app/(dashboard)/providers/prices-provider";
+import { placeTrade } from "@/lib/api";
 import { formatUsd } from "@/lib/format";
 
 const CLOSE_MS = 200;
@@ -17,7 +18,7 @@ type Props = {
 
 export default function TradePanel({ symbol, onClose }: Props) {
   const latest = usePrices();
-  const { account, trade } = useAccount();
+  const { account, setAccount } = useAccount();
   const [shares, setShares] = useState("1");
   const [messageHidden, setMessageHidden] = useState(false);
   const [dragY, setDragY] = useState(0);
@@ -25,7 +26,6 @@ export default function TradePanel({ symbol, onClose }: Props) {
   const [closing, setClosing] = useState(false);
   const startY = useRef(0);
   const moved = useRef(false);
-
   // Start fresh when a different stock is picked, or the panel closes.
   const [shownSymbol, setShownSymbol] = useState(symbol);
   if (symbol !== shownSymbol) {
@@ -46,8 +46,11 @@ export default function TradePanel({ symbol, onClose }: Props) {
     setMessageHidden(false);
     const side = formData.get("side") === "sell" ? "sell" : "buy";
     const amount = Number(formData.get("shares"));
-    const result = await trade(side, symbol, amount);
+    const idempotencyKey = crypto.randomUUID();
+    const result = await placeTrade(side, symbol, amount, idempotencyKey);
     if (!result.ok) return { ok: false, text: result.error, symbol };
+
+    setAccount(result.account);
 
     const verb = side === "buy" ? "Bought" : "Sold";
     // The server decides the price, so show the one it actually used.
