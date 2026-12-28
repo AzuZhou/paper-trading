@@ -1,6 +1,3 @@
-// Talks to the server. The account lives in the database and is tied to the
-// browser by a cookie, so the server decides who is trading and at what price.
-
 import type { Account, TradeResult } from "@/lib/account";
 
 const RETRIES = 2;
